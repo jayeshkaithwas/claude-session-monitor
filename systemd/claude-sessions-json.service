@@ -1,0 +1,22 @@
+# Write a Claude Session Monitor JSON snapshot every 5 seconds, so another app
+# (your own dashboard, a status bar, etc.) can read the data instead of running
+# the web server. Pair the output file with whatever frontend you like.
+#
+#   1. Edit User= and the paths below to match your install.
+#   2. sudo cp systemd/claude-sessions-json.service /etc/systemd/system/
+#   3. sudo systemctl enable --now claude-sessions-json.service
+[Unit]
+Description=Claude Session Monitor — JSON snapshot writer
+After=network.target
+
+[Service]
+Type=simple
+User=YOUR_USER
+ExecStart=/usr/bin/python3 %h/.local/share/claude-session-monitor/claude-sessions.py \
+  --json-loop 5 --out %h/.local/state/claude-sessions.json
+Restart=always
+RestartSec=3
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

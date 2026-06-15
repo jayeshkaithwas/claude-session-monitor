@@ -1,0 +1,23 @@
+# Keep the Claude Session Monitor browser dashboard running.
+#
+#   1. Edit User= and the path below to match your install.
+#   2. sudo cp systemd/claude-sessions-web.service /etc/systemd/system/
+#   3. sudo systemctl enable --now claude-sessions-web.service
+#
+# Binds to localhost only. To reach it from another machine, use an SSH tunnel,
+# or change --serve to 0.0.0.0:PORT and ADD --token (see the README's Security
+# section) — never expose it unauthenticated.
+[Unit]
+Description=Claude Session Monitor — web dashboard
+After=network.target
+
+[Service]
+Type=simple
+User=YOUR_USER
+ExecStart=/usr/bin/python3 %h/.local/share/claude-session-monitor/claude-sessions.py --serve 127.0.0.1:8787
+Restart=always
+RestartSec=3
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

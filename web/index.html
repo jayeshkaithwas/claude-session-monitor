@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Claude Session Monitor</title>
+<style>
+  :root {
+    --bg:#f6f7f9; --surface:#fff; --fg:#0f172a; --muted:#64748b;
+    --border:#e2e8f0; --brand:#0f766e; --brand-weak:#0f766e1a;
+    --emerald:#059669; --emerald-bg:#ecfdf5; --amber:#d97706; --slate:#94a3b8;
+  }
+  * { box-sizing:border-box; }
+  html,body { height:100%; margin:0; }
+  body {
+    background:var(--bg); color:var(--fg);
+    font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    font-size:14px; display:flex; flex-direction:column;
+  }
+  .mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  header {
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    flex-wrap:wrap; padding:10px 18px; background:var(--surface);
+    border-bottom:1px solid var(--border);
+  }
+  header h1 { font-size:17px; margin:0; font-weight:600; letter-spacing:-.01em; }
+  header .sub { font-size:12px; color:var(--muted); }
+  .right { display:flex; align-items:center; gap:12px; font-size:13px; }
+  .muted { color:var(--muted); }
+  .strong { color:var(--fg); font-weight:600; }
+  .dot { position:relative; width:10px; height:10px; display:inline-block; }
+  .dot span { position:absolute; inset:0; border-radius:50%; }
+  .dot .ping { animation:ping 1.4s cubic-bezier(0,0,.2,1) infinite; opacity:.55; }
+  @keyframes ping { 75%,100% { transform:scale(2); opacity:0; } }
+  .green { background:var(--emerald); } .amber { background:var(--amber); }
+  button.btn {
+    border:1px solid var(--border); background:var(--surface); color:#475569;
+    border-radius:8px; padding:6px 12px; font-size:13px; font-weight:500; cursor:pointer;
+  }
+  button.btn:hover { background:#f1f5f9; }
+
+  .body { display:flex; flex:1; min-height:0; }
+  aside {
+    flex-shrink:0; overflow:auto; background:var(--surface);
+    border-right:1px solid var(--border); width:300px;
+  }
+  aside .hd {
+    position:sticky; top:0; background:var(--surface); border-bottom:1px solid var(--border);
+    padding:8px 12px; font-size:11px; font-weight:600; text-transform:uppercase;
+    letter-spacing:.05em; color:var(--muted);
+  }
+  #tree { padding:4px 0; font-size:13px; }
+  .row { display:flex; align-items:center; gap:5px; padding:2px 8px 2px 0; white-space:nowrap; }
+  .row.dir { cursor:pointer; } .row.dir:hover { background:#f1f5f9; }
+  .chev { width:14px; height:14px; flex:none; color:var(--slate);
+    transition:transform .12s; }
+  .chev.open { transform:rotate(90deg); }
+  .ico { width:14px; height:14px; flex:none; }
+  .ico.folder { color:var(--brand); } .ico.file { color:var(--slate); }
+  .nm { overflow:hidden; text-overflow:ellipsis; }
+  .nm.active { font-weight:600; color:var(--fg); }
+  .nm.plain { color:#475569; }
+  .badge-cnt {
+    margin-left:4px; background:var(--emerald-bg); color:var(--emerald);
+    border:1px solid #05966933; border-radius:999px; padding:0 6px; font-size:10px; font-weight:600;
+  }
+  .handle { width:4px; flex:none; cursor:col-resize; background:var(--border); }
+  .handle:hover { background:var(--brand-weak); }
+
+  main { flex:1; min-width:0; overflow:auto; padding:18px; }
+  .filters { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
+  .seg { display:inline-flex; border:1px solid var(--border); border-radius:8px; overflow:hidden; }
+  .seg button { border:0; background:var(--surface); color:#475569; padding:6px 12px;
+    font-size:13px; font-weight:500; cursor:pointer; }
+  .seg button.on { background:var(--brand); color:#fff; }
+  label.sel { display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--muted); }
+  select { border:1px solid var(--border); border-radius:8px; background:var(--surface);
+    padding:6px 9px; font-size:13px; color:var(--fg); }
+  .count { margin-left:auto; font-size:12px; color:var(--muted); }
+
+  .card { border:1px solid var(--border); border-radius:12px; background:var(--surface); overflow:hidden; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.04em;
+    color:var(--muted); font-weight:500; padding:11px 16px; border-bottom:1px solid var(--border); }
+  td { padding:11px 16px; border-bottom:1px solid var(--border); vertical-align:top; }
+  tr:last-child td { border-bottom:0; }
+  .pill { display:inline-flex; align-items:center; gap:6px; border-radius:999px;
+    padding:2px 9px; font-size:12px; font-weight:500; border:1px solid transparent; }
+  .pill.active { background:var(--emerald-bg); color:#047857; border-color:#05966933; }
+  .pill.inactive { background:#f1f5f9; color:#64748b; border-color:#64748b22; }
+  .pill .d { width:6px; height:6px; border-radius:50%; }
+  .pill .d.busy { background:var(--emerald); animation:pulse 1.5s infinite; }
+  .pill .d.idle { background:#34d399; }
+  @keyframes pulse { 50% { opacity:.4; } }
+  .uptime { font-size:10px; color:var(--slate); margin-top:3px; }
+  .tmux { display:inline-flex; align-items:center; gap:5px; background:#f1f5f9; color:#334155;
+    border-radius:6px; padding:3px 8px; font-size:12px; cursor:pointer; border:0; }
+  .tmux:hover { background:#e2e8f0; } .tmux .cp { font-size:10px; color:var(--slate); }
+  .you { background:var(--emerald-bg); color:#047857; border:1px solid #05966933;
+    border-radius:5px; padding:1px 6px; font-size:10px; font-weight:600; margin-left:4px; }
+  .topic { color:var(--muted); max-width:380px; display:-webkit-box; -webkit-line-clamp:2;
+    -webkit-box-orient:vertical; overflow:hidden; }
+  .em { color:#cbd5e1; }
+  .banner { border-radius:8px; padding:9px 14px; font-size:13px; margin-bottom:14px; }
+  .banner.red { background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; }
+  .banner.amber { background:#fffbeb; color:#b45309; border:1px solid #fde68a; }
+  .foot { margin-top:18px; font-size:12px; color:var(--muted); }
+  .empty { border:1px solid var(--border); border-radius:12px; background:var(--surface);
+    padding:32px; text-align:center; color:var(--muted); font-size:14px; }
+</style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Claude Sessions</h1>
+      <div class="sub">Every session on <span class="mono" id="host">…</span> — active and inactive.</div>
+    </div>
+    <div class="right">
+      <span class="muted" id="counts"></span>
+      <span class="dot" id="dot"></span>
+      <span class="muted" id="age">no data</span>
+      <button class="btn" id="refresh">Refresh</button>
+    </div>
+  </header>
+
+  <div class="body">
+    <aside id="aside">
+      <div class="hd">/root</div>
+      <div id="tree"></div>
+    </aside>
+    <div class="handle" id="handle" title="Drag to resize"></div>
+    <main>
+      <div id="banner"></div>
+      <div class="filters">
+        <div class="seg" id="seg">
+          <button data-v="all" class="on">All</button>
+          <button data-v="active">Active</button>
+          <button data-v="inactive">Inactive</button>
+        </div>
+        <label class="sel">Directory
+          <select id="fDir"><option value="">All</option></select>
+        </label>
+        <label class="sel">tmux
+          <select id="fTmux"><option value="">All</option></select>
+        </label>
+        <span class="count" id="count"></span>
+      </div>
+      <div id="tableWrap"></div>
+      <div class="foot">Self-hosted · zero-dependency · auto-refreshes every 5s.</div>
+    </main>
+  </div>
+
+<script>
+const ICON = {
+  chev:'<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 6l6 6-6 6"/></svg>',
+  folder:'<svg class="ico folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+  file:'<svg class="ico file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M5 3h9l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/></svg>',
+};
+const TOKEN = new URLSearchParams(location.search).get('token');
+const api = '/api/sessions' + (TOKEN ? '?token=' + encodeURIComponent(TOKEN) : '');
+const SB_KEY = 'csm-sb-w';
+
+let data = null, nowSec = 0, didInit = false;
+let expanded = new Set();
+const filters = { status:'all', dir:'', tmux:'' };
+
+const $ = id => document.getElementById(id);
+const esc = s => (s==null?'':String(s)).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+async function poll() {
+  try {
+    const r = await fetch(api, { cache:'no-store' });
+    if (!r.ok) { showBanner(r.status===403?'red':'amber', r.status===403?'Forbidden — bad or missing token.':('Feed error ('+r.status+').')); return; }
+    data = await r.json();
+    if (!didInit) { didInit = true; expanded = defaultExpanded(data); }
+    showBanner(null);
+    render();
+  } catch(e) { showBanner('red','Network error talking to the feed.'); }
+}
+function showBanner(tone,msg){ $('banner').innerHTML = tone ? '<div class="banner '+tone+'">'+esc(msg)+'</div>' : ''; }
+
+function defaultExpanded(d){
+  const set = new Set([d.tree.path]);
+  for (const s of d.sessions){
+    if (!s.active || !s.dir) continue;
+    const parts = s.dir.split('/'); let cur='';
+    for (let i=1;i<parts.length;i++){ cur += '/'+parts[i]; set.add(cur); }
+  }
+  return set;
+}
+
+function render(){
+  if (!data) return;
+  $('host').textContent = data.host;
+  $('counts').innerHTML = '<span class="strong">'+data.active_count+'</span> active · <span class="strong">'+data.session_count+'</span> total';
+  const age = Math.max(0, nowSec - data.generated_epoch);
+  const stale = age > 20;
+  $('age').textContent = 'updated '+age+'s ago';
+  $('dot').innerHTML = (stale?'':'<span class="ping '+(stale?'amber':'green')+'"></span>')+'<span class="'+(stale?'amber':'green')+'"></span>';
+  if (stale) showBanner('amber','Snapshot is '+age+'s old — the host writer may be lagging or stopped.');
+
+  // filter option lists
+  syncOptions('fDir', uniq(data.sessions.map(s=>s.dir_display)), filters.dir);
+  syncOptions('fTmux', uniq(data.sessions.map(s=>s.tmux&&s.tmux.session).filter(Boolean)), filters.tmux);
+
+  renderTree();
+  renderTable();
+}
+
+function uniq(a){ return Array.from(new Set(a)).sort(); }
+function syncOptions(id, opts, val){
+  const el = $(id);
+  const cur = '<option value="">All</option>' + opts.map(o=>'<option value="'+esc(o)+'"'+(o===val?' selected':'')+'>'+esc(o)+'</option>').join('');
+  if (el.dataset.sig !== cur){ el.dataset.sig = cur; el.innerHTML = cur; }
+}
+
+function renderTree(){
+  const out = [];
+  (function walk(node, depth){
+    const isOpen = expanded.has(node.path);
+    const pad = 8 + depth*14;
+    const label = depth===0 ? node.path : node.name;
+    out.push('<div class="row '+(node.dir?'dir':'file')+'" data-path="'+esc(node.path)+'" data-dir="'+(node.dir?1:0)+'" style="padding-left:'+pad+'px">'
+      + (node.dir ? ICON.chev.replace('class="chev"','class="chev'+(isOpen?' open':'')+'"') : '<span class="ico"></span>')
+      + (node.dir ? ICON.folder : ICON.file)
+      + '<span class="nm '+(node.sessions>0?'active':'plain')+'">'+esc(label)+'</span>'
+      + (node.sessions>0?'<span class="badge-cnt">'+node.sessions+'</span>':'')
+      + '</div>');
+    if (node.dir && isOpen) for (const c of node.children) walk(c, depth+1);
+  })(data.tree, 0);
+  $('tree').innerHTML = out.join('');
+}
+
+function renderTable(){
+  const rows = data.sessions.filter(s =>
+    (filters.status==='all' || (filters.status==='active')===s.active) &&
+    (!filters.dir || s.dir_display===filters.dir) &&
+    (!filters.tmux || (s.tmux&&s.tmux.session)===filters.tmux));
+  $('count').textContent = 'showing '+rows.length+' of '+data.sessions.length;
+  if (!rows.length){ $('tableWrap').innerHTML = '<div class="empty">No sessions match these filters.</div>'; return; }
+  const body = rows.map(s => {
+    const status = s.active
+      ? '<span class="pill active"><span class="d '+(s.live_status==='busy'?'busy':'idle')+'"></span>Active'+(s.live_status?' · '+esc(s.live_status):'')+'</span>'
+        + (s.uptime_human?'<div class="uptime">up '+esc(s.uptime_human)+(s.uptime_secs>3*86400?' <span style="color:var(--amber)">●</span>':'')+'</div>':'')
+      : '<span class="pill inactive">Inactive</span>';
+    const name = s.name ? '<span style="font-weight:500">'+esc(s.name)+'</span>'
+      : '<span class="mono em" title="'+esc(s.session_id)+'" style="font-size:12px">'+esc(s.session_id.slice(0,8))+'</span>';
+    let tmux = '<span class="em">—</span>';
+    if (s.tmux){
+      const cmd = 'tmux attach -t '+s.tmux.session+' \\; select-window -t '+s.tmux.window+' \\; select-pane -t '+s.tmux.pane;
+      tmux = '<button class="tmux" data-cmd="'+esc(cmd)+'">'+esc(s.tmux.target)+'<span class="cp">copy</span></button>'
+        + (s.tmux.active&&s.tmux.attached?'<span class="you">you</span>':'');
+    }
+    const last = s.last_active_human ? esc(s.last_active_human)+' ago' : '—';
+    const topic = s.topic ? '<div class="topic" title="'+esc(s.topic)+'">'+esc(s.topic)+'</div>' : '<span class="em">—</span>';
+    return '<tr><td>'+status+'</td><td>'+name+'</td><td><span class="mono" style="font-size:12px">'+esc(s.dir_display)+'</span></td>'
+      + '<td>'+tmux+'</td><td class="mono muted" style="font-size:12px">'+last+'</td><td>'+topic+'</td></tr>';
+  }).join('');
+  $('tableWrap').innerHTML = '<div class="card"><table><thead><tr>'
+    + '<th>Status</th><th>Name</th><th>Directory</th><th>tmux</th><th>Last active</th><th>Topic</th>'
+    + '</tr></thead><tbody>'+body+'</tbody></table></div>';
+}
+
+// ---- events ----
+$('tree').addEventListener('click', e => {
+  const row = e.target.closest('.row'); if (!row || row.dataset.dir!=='1') return;
+  const p = row.dataset.path;
+  if (expanded.has(p)) expanded.delete(p); else expanded.add(p);
+  renderTree();
+});
+$('tableWrap').addEventListener('click', async e => {
+  const b = e.target.closest('.tmux'); if (!b) return;
+  try { await navigator.clipboard.writeText(b.dataset.cmd);
+    const cp=b.querySelector('.cp'); const o=cp.textContent; cp.textContent='copied!'; setTimeout(()=>cp.textContent=o,1500);
+  } catch(_){}
+});
+$('seg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  filters.status = b.dataset.v;
+  [...$('seg').children].forEach(c=>c.classList.toggle('on', c===b));
+  renderTable();
+});
+$('fDir').addEventListener('change', e => { filters.dir = e.target.value; renderTable(); });
+$('fTmux').addEventListener('change', e => { filters.tmux = e.target.value; renderTable(); });
+$('refresh').addEventListener('click', poll);
+
+// ---- resizable sidebar ----
+(function(){
+  const aside=$('aside'), handle=$('handle');
+  const saved = Number(localStorage.getItem(SB_KEY));
+  if (saved>=180 && saved<=620) aside.style.width = saved+'px';
+  let drag=false;
+  handle.addEventListener('mousedown', ()=>{ drag=true; document.body.style.userSelect='none'; document.body.style.cursor='col-resize'; });
+  window.addEventListener('mousemove', e=>{ if(!drag) return; aside.style.width = Math.min(620, Math.max(180, e.clientX))+'px'; });
+  window.addEventListener('mouseup', ()=>{ if(!drag) return; drag=false; document.body.style.userSelect=''; document.body.style.cursor='';
+    localStorage.setItem(SB_KEY, parseInt(aside.style.width)); });
+})();
+
+// ---- clock + poll loop ----
+nowSec = Math.floor(Date.now()/1000);
+setInterval(()=>{ nowSec = Math.floor(Date.now()/1000); if(data){ const age=Math.max(0,nowSec-data.generated_epoch); $('age').textContent='updated '+age+'s ago'; } }, 1000);
+poll();
+setInterval(poll, 5000);
+</script>
+</body>
+</html>
